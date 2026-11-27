@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>rapid.codes</h1>
+<p class="muted">Paste a long URL and get a short one.</p>
+
+<form id="shorten-form">
+  <input id="url" type="url" placeholder="https://example.com/very/long/link" required>
+  <button type="submit">Shorten</button>
+</form>
+<div id="result" class="result"></div>
+
+<p class="muted"><a href="/docs">API docs</a></p>
+
+<script>
+  const form = document.getElementById("shorten-form");
+  const result = document.getElementById("result");
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    result.textContent = "";
+    const res = await fetch("/shorten", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: document.getElementById("url").value }),
+    });
+    const data = await res.json();
+    if (res.ok) {
+      const link = document.createElement("a");
+      link.href = data.short_url;
+      link.textContent = data.short_url;
+      result.append(link);
+    } else {
+      result.className = "result error";
+      result.textContent = "That doesn't look like a valid URL.";
+    }
+  });
+</script>
+{% endblock %}
