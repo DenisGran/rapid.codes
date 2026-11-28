@@ -5,13 +5,23 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel, HttpUrl
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.config import PROD
+from app.schemas import ShortenRequest, ShortenResponse
 
 BASE_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
+templates.env.globals["show_docs"] = not PROD
 
-app = FastAPI(title="rapid.codes", description="A simple URL shortener.")
+app = FastAPI(
+    title="rapid.codes",
+    description="A simple URL shortener.",
+    # In production, turn off the interactive docs and the schema they read from.
+    docs_url=None if PROD else "/docs",
+    redoc_url=None if PROD else "/redoc",
+    openapi_url=None if PROD else "/openapi.json",
+)
 
 # In-memory store: short code -> original URL.
 # Swap this for PostgreSQL (+ Redis cache) later.
@@ -21,18 +31,9 @@ ALPHABET = string.ascii_letters + string.digits  # base62
 CODE_LENGTH = 7
 
 
-class ShortenRequest(BaseModel):
-    url: HttpUrl
-
-
-class ShortenResponse(BaseModel):
-    code: str
-    short_url: str
-    original_url: str
-
-
 def generate_code() -> str:
     while True:
+        # Generating a CODE_LENGTH random code using secrets
         code = "".join(secrets.choice(ALPHABET) for _ in range(CODE_LENGTH))
         if code not in urls:
             return code

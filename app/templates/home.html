@@ -9,7 +9,9 @@
 </form>
 <div id="result" class="result"></div>
 
+{% if show_docs %}
 <p class="muted"><a href="/docs">API docs</a></p>
+{% endif %}
 
 <script>
   const form = document.getElementById("shorten-form");
