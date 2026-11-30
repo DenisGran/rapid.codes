@@ -1,6 +1,5 @@
 import ipaddress
 import re
-from typing import LiteralString
 
 from pydantic import BaseModel, HttpUrl, field_validator
 from pydantic_core import PydanticCustomError
@@ -17,10 +16,15 @@ RESERVED_TLDS = {"localhost", "local", "internal", "lan", "home", "test", "inval
 TLD_PATTERN = re.compile(r"^[a-z]{2,63}$")
 
 
-def invalid(message: LiteralString, **context) -> PydanticCustomError:
+def invalid(message: str) -> PydanticCustomError:
     # A custom error type lets the error handler show this exact message to the user.
-    # {placeholders} in the message are filled from context by Pydantic.
-    return PydanticCustomError("invalid_url", message, context)
+    return PydanticCustomError("invalid_url", message)
+
+
+def normalize_host(host: str) -> str:
+    # Same rules for the request's host and the configured PUBLIC_HOST, so they compare equally:
+    # "WWW.Rapid.Codes." and "rapid.codes" both become "rapid.codes".
+    return host.strip().lower().rstrip(".").removeprefix("www.")
 
 
 class ShortenRequest(BaseModel):
@@ -52,7 +56,7 @@ class ShortenRequest(BaseModel):
 
         # Only for these checks: the stored URL keeps its "www.".
         # Otherwise "www.example" would count as a domain with the TLD "example".
-        host = (url.host or "").rstrip(".").removeprefix("www.")
+        host = normalize_host(url.host or "")
 
         try:
             ipaddress.ip_address(host.strip("[]"))  # IPv6 hosts come wrapped in brackets
@@ -72,7 +76,8 @@ class ShortenRequest(BaseModel):
         if len(labels) < 2 or not TLD_PATTERN.match(labels[-1]):
             raise invalid("That URL needs a valid domain, like example.com.")
 
-        public_host = config.PUBLIC_HOST
+        # Normalized here (not in config) so a PUBLIC_HOST like "www.rapid.codes" still matches.
+        public_host = normalize_host(config.PUBLIC_HOST)
         if host == public_host or host.endswith("." + public_host):
             raise invalid(f"That's already a {public_host} link.")
 

@@ -1,8 +1,9 @@
 import os
 
 # app.core.config requires PUBLIC_HOST and reads it on import, so set it before importing the app.
-# setdefault keeps a value you've set yourself; the tests' self-link cases expect rapid.codes.
-os.environ.setdefault("PUBLIC_HOST", "rapid.codes")
+# Always overwritten, so a PUBLIC_HOST in your shell or CI can't change test results:
+# the self-link cases expect rapid.codes.
+os.environ["PUBLIC_HOST"] = "rapid.codes"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

@@ -170,3 +170,25 @@ def test_self_link_follows_public_host(monkeypatch):
 
     # The default host is no longer blocked once PUBLIC_HOST changes.
     assert ShortenRequest(url="https://rapid.codes/abc").url is not None
+
+
+@pytest.mark.parametrize(
+    "public_host",
+    [
+        "www.short.example.org",  # configured with www.
+        "Short.Example.Org.",  # uppercase and trailing dot
+        "  short.example.org  ",  # stray whitespace
+    ],
+)
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://short.example.org/x",
+        "https://www.short.example.org/x",
+        "https://sub.short.example.org/x",
+    ],
+)
+def test_public_host_is_normalized(monkeypatch, public_host, url):
+    monkeypatch.setattr(config, "PUBLIC_HOST", public_host)
+
+    assert error_of(url)["msg"] == "That's already a short.example.org link."
