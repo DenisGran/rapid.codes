@@ -121,7 +121,6 @@ def test_www_is_kept_in_stored_url():
         ("http://www.localhost", RESERVED),
         ("https://example.c0m", NO_TLD),
         ("https://example.c", NO_TLD),
-        ("https://example.123", NO_TLD),
         ("https://example.co-m", NO_TLD),
         # Self-links
         ("https://rapid.codes", SELF_LINK),
@@ -150,6 +149,11 @@ def test_rejects_with_specific_message(url, message):
         "mailto:someone@example.com",
         "https://",
         "not a url",
+        # Numeric TLDs: the URL standard parses these hosts as IPv4, which fails.
+        "https://example.123",
+        "https://a.b.c.123",
+        "https://example.0x1f",
+        "https://999.999.999.999",
     ],
 )
 def test_rejects_unparseable_urls(url):

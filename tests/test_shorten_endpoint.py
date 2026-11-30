@@ -51,6 +51,7 @@ def test_rejects_with_specific_message(client, url, message):
     [
         {"url": "not a url"},
         {"url": "ftp://example.com"},
+        {"url": "https://example.123"},  # numeric TLD
         {"url": 123},
         {"url": None},
         {},
