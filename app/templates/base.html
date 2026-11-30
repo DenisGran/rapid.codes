@@ -62,7 +62,7 @@
       function render() {
         const light = root.dataset.theme === "light";
         toggle.textContent = light ? "☾ Dark" : "☀ Light";
-        toggle.setAttribute("aria-pressed", String(light));
+        toggle.setAttribute("aria-label", light ? "Switch to Dark mode" : "Switch to Light mode");
       }
 
       toggle.addEventListener("click", () => {
