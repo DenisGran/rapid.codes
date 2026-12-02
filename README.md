@@ -28,7 +28,7 @@ Settings are read from environment variables. For local runs, put them in `.env`
 |---------------|----------|---------|-------------|
 | `PUBLIC_HOST` | **Yes**  | –       | Domain the app is served on, e.g. `rapid.codes`. Links to it can't be shortened again. |
 | `PROD`        | No       | `false` | Set to `true` in production to turn off `/docs`, `/redoc` and `/openapi.json`. |
-| `TRUST_PROXY_HEADERS` | No | `false` | Set to `true` behind a proxy that appends the client IP to `X-Forwarded-For` (e.g. Heroku), so rate limits count per real client. |
+| `TRUST_PROXY_HEADERS` | No | `false` | Set to `true` behind a proxy that appends the client IP to `X-Forwarded-For` (e.g. Heroku), so rate limits count per real client. Also makes the same-origin check read the original scheme from `X-Forwarded-Proto`. |
 
 > [!IMPORTANT]
 > The app won't start without `PUBLIC_HOST`. It stops with an error that names the missing variable.

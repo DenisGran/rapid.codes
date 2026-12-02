@@ -2,6 +2,7 @@
 
 import pytest
 
+from app.core import config
 from app.core.security import CROSS_ORIGIN_MESSAGE
 
 VALID = {"url": "https://example.com/page"}
@@ -46,6 +47,7 @@ def test_matching_origin_is_allowed_without_sec_fetch_site(bare_client):
         "http://testserver.evil.com",
         "http://evil.com:80",
         "http://testserver:8080",  # same host, different port
+        "https://testserver",  # same host, different scheme
         "null",  # sandboxed iframes, some privacy settings
         "",
     ],
@@ -55,6 +57,28 @@ def test_other_origins_are_rejected(bare_client, origin):
 
     assert res.status_code == 403
     assert res.json() == {"detail": CROSS_ORIGIN_MESSAGE}
+
+
+@pytest.fixture
+def behind_proxy(monkeypatch):
+    monkeypatch.setattr(config, "TRUST_PROXY_HEADERS", True)
+
+
+def test_behind_proxy_https_origin_matches_forwarded_proto(bare_client, behind_proxy):
+    # The proxy ends HTTPS and forwards plain HTTP, saying so in X-Forwarded-Proto.
+    res = post(bare_client, {"Origin": "https://testserver", "X-Forwarded-Proto": "https"})
+    assert res.status_code == 201
+
+
+def test_behind_proxy_http_origin_rejected_on_https_site(bare_client, behind_proxy):
+    res = post(bare_client, {"Origin": "http://testserver", "X-Forwarded-Proto": "https"})
+    assert res.status_code == 403
+
+
+def test_forwarded_proto_ignored_without_proxy(bare_client):
+    # TRUST_PROXY_HEADERS is off: a client can't claim HTTPS to match an https:// origin.
+    res = post(bare_client, {"Origin": "https://testserver", "X-Forwarded-Proto": "https"})
+    assert res.status_code == 403
 
 
 def test_request_without_browser_headers_is_rejected(bare_client):
