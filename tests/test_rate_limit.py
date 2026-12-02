@@ -1,8 +1,11 @@
 """Per-IP rate limit on POST /shorten (app/core/rate_limit.py)."""
 
+from types import SimpleNamespace
+
 import pytest
 
 from app.core import config
+from limits.storage import memory
 
 LIMIT_PER_MINUTE = 10
 MESSAGE = "Too many links created. Please try again later."
@@ -24,6 +27,17 @@ def test_requests_over_the_limit_get_429(client):
 
     assert res.status_code == 429
     assert res.json() == {"detail": MESSAGE}
+
+
+def test_daily_limit_across_minute_windows(client, monkeypatch):
+    timestamp = [3600.0]
+    monkeypatch.setattr(memory, "time", SimpleNamespace(time=lambda: timestamp[0]))
+
+    for _ in range(100):
+        assert shorten(client).status_code == 201
+        timestamp[0] += 61
+
+    assert shorten(client).status_code == 429
 
 
 def test_blocked_request_creates_nothing(client):
