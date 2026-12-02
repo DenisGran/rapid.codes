@@ -38,7 +38,7 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
 
 
 async def rate_limit_handler(request: Request, exc: RateLimitExceeded):
-    return render_error(request, 429, "Too many links created. Please wait a minute and try again.")
+    return render_error(request, 429, "Too many links created. Please try again later.")
 
 
 async def server_error_handler(request: Request, exc: Exception):

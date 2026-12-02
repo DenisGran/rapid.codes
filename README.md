@@ -94,7 +94,7 @@ PROD=true
 TRUST_PROXY_HEADERS=true
 ```
 
-`TRUST_PROXY_HEADERS=true` is right for Heroku, whose router adds the client IP to `X-Forwarded-For`.
+`TRUST_PROXY_HEADERS=true` is right for Heroku, whose router appends the client IP to the end of `X-Forwarded-For`.
 
 ## Project structure
 

@@ -5,7 +5,7 @@ import pytest
 from app.core import config
 
 LIMIT_PER_MINUTE = 10
-MESSAGE = "Too many links created. Please wait a minute and try again."
+MESSAGE = "Too many links created. Please try again later."
 
 
 def shorten(client, headers=None, url="https://example.com/page"):
@@ -73,6 +73,16 @@ def test_faking_earlier_forwarded_entries_does_not_bypass_limit(client, behind_p
     use_up_limit(client, forwarded("9.9.9.9", "1.1.1.1"))
 
     assert shorten(client, forwarded("8.8.8.8", "1.1.1.1")).status_code == 429
+
+
+def test_repeated_forwarded_headers_use_the_last_entry_overall(client, behind_proxy):
+    # Client sends two X-Forwarded-For lines; the proxy's IP ends up last in the combined list.
+    real = [("X-Forwarded-For", "9.9.9.9"), ("X-Forwarded-For", "1.1.1.1")]
+    use_up_limit(client, real)
+
+    # A different fake first line doesn't give a fresh limit.
+    faked = [("X-Forwarded-For", "8.8.8.8"), ("X-Forwarded-For", "1.1.1.1")]
+    assert shorten(client, faked).status_code == 429
 
 
 def test_forwarded_header_ignored_without_proxy(client):
