@@ -12,3 +12,8 @@ if not PUBLIC_HOST:
         "The PUBLIC_HOST environment variable is not set. "
         "Set it to the domain this app is served on, e.g. PUBLIC_HOST=rapid.codes"
     )
+
+# Set to true when running behind a proxy that appends the client IP to X-Forwarded-For
+# (e.g. Heroku's router). Rate limiting then uses that IP instead of the proxy's.
+# Leave false otherwise: without a proxy, clients could fake the header to dodge limits.
+TRUST_PROXY_HEADERS: bool = os.getenv("TRUST_PROXY_HEADERS", "false").lower() == "true"

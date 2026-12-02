@@ -1,0 +1,82 @@
+"""Per-IP rate limit on POST /shorten (app/core/rate_limit.py)."""
+
+import pytest
+
+from app.core import config
+
+LIMIT_PER_MINUTE = 10
+MESSAGE = "Too many links created. Please wait a minute and try again."
+
+
+def shorten(client, headers=None, url="https://example.com/page"):
+    return client.post("/shorten", json={"url": url}, headers=headers or {})
+
+
+def use_up_limit(client, headers=None):
+    for _ in range(LIMIT_PER_MINUTE):
+        assert shorten(client, headers).status_code == 201
+
+
+def test_requests_over_the_limit_get_429(client):
+    use_up_limit(client)
+
+    res = shorten(client)
+
+    assert res.status_code == 429
+    assert res.json() == {"detail": MESSAGE}
+
+
+def test_blocked_request_creates_nothing(client):
+    from app.services import shortener
+
+    use_up_limit(client)
+    before = dict(shortener.urls)
+    shorten(client)
+
+    assert shortener.urls == before
+
+
+def test_invalid_urls_do_not_count(client):
+    for _ in range(LIMIT_PER_MINUTE + 5):
+        assert shorten(client, url="http://localhost").status_code == 422
+
+    assert shorten(client).status_code == 201
+
+
+def test_cross_site_requests_do_not_count(client):
+    for _ in range(LIMIT_PER_MINUTE + 5):
+        assert shorten(client, {"Sec-Fetch-Site": "cross-site"}).status_code == 403
+
+    assert shorten(client).status_code == 201
+
+
+# --- Client IP behind a proxy --------------------------------------------------
+
+@pytest.fixture
+def behind_proxy(monkeypatch):
+    monkeypatch.setattr(config, "TRUST_PROXY_HEADERS", True)
+
+
+def forwarded(*ips):
+    return {"X-Forwarded-For": ", ".join(ips)}
+
+
+def test_each_forwarded_ip_has_its_own_limit(client, behind_proxy):
+    use_up_limit(client, forwarded("1.1.1.1"))
+
+    assert shorten(client, forwarded("1.1.1.1")).status_code == 429
+    assert shorten(client, forwarded("2.2.2.2")).status_code == 201
+
+
+def test_faking_earlier_forwarded_entries_does_not_bypass_limit(client, behind_proxy):
+    # The proxy appends the real IP last; a client can only prepend fake ones.
+    use_up_limit(client, forwarded("9.9.9.9", "1.1.1.1"))
+
+    assert shorten(client, forwarded("8.8.8.8", "1.1.1.1")).status_code == 429
+
+
+def test_forwarded_header_ignored_without_proxy(client):
+    # TRUST_PROXY_HEADERS is off: changing X-Forwarded-For doesn't give a new limit.
+    use_up_limit(client, forwarded("1.1.1.1"))
+
+    assert shorten(client, forwarded("2.2.2.2")).status_code == 429

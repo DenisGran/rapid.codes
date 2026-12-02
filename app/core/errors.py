@@ -1,6 +1,7 @@
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from slowapi.errors import RateLimitExceeded
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.templating import templates
@@ -36,6 +37,10 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
     return render_error(request, 422, message)
 
 
+async def rate_limit_handler(request: Request, exc: RateLimitExceeded):
+    return render_error(request, 429, "Too many links created. Please wait a minute and try again.")
+
+
 async def server_error_handler(request: Request, exc: Exception):
     return render_error(request, 500, "Something went wrong on our end.")
 
@@ -43,4 +48,5 @@ async def server_error_handler(request: Request, exc: Exception):
 def register_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(StarletteHTTPException, http_error_handler)
     app.add_exception_handler(RequestValidationError, validation_error_handler)
+    app.add_exception_handler(RateLimitExceeded, rate_limit_handler)
     app.add_exception_handler(Exception, server_error_handler)
