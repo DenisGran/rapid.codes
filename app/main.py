@@ -2,6 +2,7 @@ from fastapi import FastAPI
 
 from app.core.config import PROD
 from app.core.errors import register_error_handlers
+from app.core.rate_limit import limiter
 from app.routers import links, pages
 
 app = FastAPI(
@@ -14,6 +15,9 @@ app = FastAPI(
 )
 
 register_error_handlers(app)
+
+# slowapi looks the limiter up on app.state when a rate-limited route is called.
+app.state.limiter = limiter
 
 # Order matters: links has the catch-all "/{code}" route, so it goes last.
 # Otherwise "/home" would be treated as a short code.
