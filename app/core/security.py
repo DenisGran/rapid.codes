@@ -2,7 +2,7 @@ from fastapi import HTTPException, Request
 
 from app.core import config
 
-CROSS_ORIGIN_MESSAGE = "Requests must come from the rapid.codes website."
+CROSS_ORIGIN_MESSAGE = f"Links can only be created on {config.PUBLIC_HOST}."
 
 
 def request_scheme(request: Request) -> str:
