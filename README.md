@@ -4,21 +4,32 @@ A simple URL shortener built with FastAPI.
 
 ## Quickstart
 
-```bash
+Developed and tested on Python 3.13.
+
+```shell
 git clone https://github.com/DenisGran/rapid.codes.git
 cd rapid.codes
 
 python -m venv .venv
-.venv\Scripts\activate          # Windows
-# source .venv/bin/activate     # macOS / Linux
+.venv\Scripts\activate                # Windows
+# source .venv/bin/activate           # macOS / Linux
 
-pip install -r requirements-dev.txt
-cp .env.example .env            # Windows (cmd): copy .env.example .env
+pip install -r requirements-dev.txt   # app + test tools
+
+copy .env.example .env                # Windows
+# cp .env.example .env                # macOS / Linux
 
 uvicorn app.main:app --reload --env-file .env
 ```
 
 Open http://127.0.0.1:8000, paste a long URL and click **Shorten**.
+
+There are two requirements files:
+
+- `requirements.txt`: what the app needs to run. This is what the server installs in production.
+- `requirements-dev.txt`: everything in `requirements.txt`, plus the tools for running tests (`pytest`, `httpx`). Use it on your own machine.
+
+`.env` holds your local settings and is git-ignored, so each clone creates its own from `.env.example` (the `copy` / `cp` step above).
 
 ## Configuration
 
@@ -42,6 +53,8 @@ python -m pytest
 The tests set `PUBLIC_HOST` themselves, so no `.env` is needed.
 
 ## API
+
+These endpoints serve the site's own page. They aren't a public API: requests from scripts or other websites are rejected (see [Abuse protection](#abuse-protection)).
 
 | Method | Path       | Description |
 |--------|------------|-------------|
@@ -72,6 +85,9 @@ A URL is rejected if it:
 
 Short links (`GET /{code}`) work for everyone.
 
+> [!WARNING]
+> Short links are also stored in memory for now, so they're lost when the app restarts (on Heroku, at least once a day).
+
 To call the API from the command line while developing, send the header yourself:
 
 ```bash
@@ -86,7 +102,9 @@ curl -X POST http://127.0.0.1:8000/shorten \
 
 ## Deployment
 
-The `Procfile` starts the app with `uvicorn`. Before deploying, set these environment variables in your hosting provider's settings:
+The app is set up for Heroku. The `Procfile` is Heroku's file that says how to start the app (`uvicorn` on the port Heroku assigns). Other hosts ignore it: there, run the same command from the `Procfile`.
+
+Before deploying, set these environment variables in your hosting provider's settings:
 
 ```
 PUBLIC_HOST=rapid.codes
