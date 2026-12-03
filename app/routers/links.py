@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import RedirectResponse
 
 from app.core.rate_limit import SHORTEN_LIMIT, limiter
-from app.core.security import require_same_origin
+from app.core.security import request_scheme, require_same_origin
 from app.schemas import ShortenRequest, ShortenResponse
 from app.services import shortener
 
@@ -21,9 +21,12 @@ router = APIRouter()
 async def shorten(payload: ShortenRequest, request: Request):
     original_url = str(payload.url)
     code = shortener.create_short_link(original_url)
+    # Not request.base_url: behind Heroku's router the app receives plain HTTP, and Uvicorn
+    # ignores X-Forwarded-Proto from the router's IP, so base_url would say "http://".
+    # request_scheme() reads the browser's real scheme when TRUST_PROXY_HEADERS is on.
     return ShortenResponse(
         code=code,
-        short_url=str(request.base_url) + code,
+        short_url=f"{request_scheme(request)}://{request.url.netloc}/{code}",
         original_url=original_url,
     )
 
