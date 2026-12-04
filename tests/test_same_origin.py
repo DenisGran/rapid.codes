@@ -75,6 +75,31 @@ def test_behind_proxy_http_origin_rejected_on_https_site(bare_client, behind_pro
     assert res.status_code == 403
 
 
+@pytest.mark.parametrize("proto", ["javascript", "ftp", "data", "https://evil.com", "", " "])
+def test_behind_proxy_unexpected_forwarded_proto_cannot_match_origin(bare_client, behind_proxy, proto):
+    # Only http/https are trusted. A bad value can't make a matching "<value>://testserver" origin.
+    res = post(bare_client, {"Origin": f"{proto}://testserver", "X-Forwarded-Proto": proto})
+    assert res.status_code == 403
+
+
+@pytest.mark.parametrize("proto", ["javascript", "ftp", "https://evil.com", ""])
+def test_behind_proxy_unexpected_forwarded_proto_falls_back_to_real_scheme(bare_client, behind_proxy, proto):
+    # The header is ignored, so the real connection's scheme (http for TestClient) is used.
+    res = post(bare_client, {"Origin": "http://testserver", "X-Forwarded-Proto": proto})
+    assert res.status_code == 201
+
+
+def test_behind_proxy_forwarded_proto_is_case_insensitive(bare_client, behind_proxy):
+    res = post(bare_client, {"Origin": "https://testserver", "X-Forwarded-Proto": "HTTPS"})
+    assert res.status_code == 201
+
+
+def test_behind_proxy_forwarded_proto_uses_last_entry(bare_client, behind_proxy):
+    # Proxies that append put their own value last; earlier entries can come from the client.
+    res = post(bare_client, {"Origin": "https://testserver", "X-Forwarded-Proto": "http, https"})
+    assert res.status_code == 201
+
+
 def test_forwarded_proto_ignored_without_proxy(bare_client):
     # TRUST_PROXY_HEADERS is off: a client can't claim HTTPS to match an https:// origin.
     res = post(bare_client, {"Origin": "https://testserver", "X-Forwarded-Proto": "https"})

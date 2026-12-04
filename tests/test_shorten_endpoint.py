@@ -30,6 +30,29 @@ def test_short_url_uses_forwarded_https_behind_proxy(client, monkeypatch):
     assert data["short_url"] == f"https://testserver/{data['code']}"
 
 
+@pytest.mark.parametrize(
+    "proto, scheme",
+    [
+        ("HTTPS", "https"),  # uppercase is normalized
+        ("javascript", "http"),  # not http/https: falls back to the real scheme
+        ("ftp", "http"),
+        ("https://evil.com", "http"),
+        ("", "http"),
+    ],
+)
+def test_short_url_scheme_is_only_ever_http_or_https(client, monkeypatch, proto, scheme):
+    monkeypatch.setattr(config, "TRUST_PROXY_HEADERS", True)
+
+    res = client.post(
+        "/shorten",
+        json={"url": "https://example.com/page"},
+        headers={"X-Forwarded-Proto": proto},
+    )
+
+    data = res.json()
+    assert data["short_url"] == f"{scheme}://testserver/{data['code']}"
+
+
 def test_short_url_ignores_forwarded_proto_without_proxy(client):
     # TRUST_PROXY_HEADERS is off: a client can't change the scheme of its short link.
     res = client.post(
