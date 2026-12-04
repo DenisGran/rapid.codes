@@ -10,8 +10,8 @@ def request_scheme(request: Request) -> str:
     if config.TRUST_PROXY_HEADERS:
         # Heroku ends HTTPS at its router and forwards plain HTTP to the app,
         # passing the original scheme in X-Forwarded-Proto.
-        proto = request.headers.get("x-forwarded-proto", "").split(",")[-1].strip()
-        if proto:
+proto = request.headers.get("x-forwarded-proto", "").split(",")[-1].strip().lower()
+        if proto in {"http", "https"}:
             return proto
     return request.url.scheme
 
