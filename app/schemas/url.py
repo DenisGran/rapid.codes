@@ -9,8 +9,15 @@ from app.core import config
 MAX_URL_LENGTH = 2048
 ALLOWED_PORTS = {"http": 80, "https": 443}
 
-# Top-level names that only make sense on a local network or are reserved for testing/docs.
-RESERVED_TLDS = {"localhost", "local", "internal", "lan", "home", "test", "invalid"}
+# Top-level names that never reach a public website:
+# - local networks: localhost, local, internal, lan, home
+# - reserved for testing/docs (RFC 2606): test, example, invalid
+# - special-use, outside normal DNS: onion (Tor, RFC 7686), alt (RFC 9476)
+RESERVED_TLDS = {
+    "localhost", "local", "internal", "lan", "home",
+    "test", "example", "invalid",
+    "onion", "alt",
+}
 
 # A TLD that looks real: 2-63 ASCII letters. Not checked against the official TLD list.
 TLD_PATTERN = re.compile(r"^[a-z]{2,63}$")

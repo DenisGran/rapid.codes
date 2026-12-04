@@ -115,9 +115,14 @@ def test_www_is_kept_in_stored_url():
         ("http://router.lan", RESERVED),
         ("http://site.test", RESERVED),
         ("http://foo.invalid", RESERVED),
+        ("https://foo.example", RESERVED),  # documentation-only TLD
+        ("https://www.foo.example/x", RESERVED),
+        ("https://abc.onion", RESERVED),  # Tor only
+        ("https://foo.alt", RESERVED),  # non-DNS names
         # Missing or bad TLD
         ("http://foo", NO_TLD),
-        ("http://www.example", NO_TLD),  # "www." is ignored, leaving no TLD
+        ("http://www.foo", NO_TLD),  # "www." is ignored, leaving no TLD
+        ("http://www.example", RESERVED),  # same, and "example" is itself reserved
         ("http://www.localhost", RESERVED),
         ("https://example.c0m", NO_TLD),
         ("https://example.c", NO_TLD),

@@ -73,7 +73,7 @@ A URL is rejected if it:
 - uses a custom port (anything other than 80 / 443)
 - points to an IP address (`127.0.0.1`, `192.168.1.1`, `[::1]`, …)
 - uses a punycode or Unicode domain (`xn--…`, `münchen.de`)
-- has no real-looking TLD (`http://foo`, `example.c0m`) or a local one (`localhost`, `.local`, `.internal`, …)
+- has no real-looking TLD (`http://foo`, `example.c0m`) or a local or reserved one (`localhost`, `.local`, `.internal`, `.test`, `.example`, `.onion`, …)
 - points to `PUBLIC_HOST` itself
 
 ## Abuse protection
