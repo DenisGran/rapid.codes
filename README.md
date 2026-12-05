@@ -67,7 +67,7 @@ With `PROD=false`, interactive docs are at http://127.0.0.1:8000/docs.
 
 A URL is rejected if it:
 
-- isn't `http` or `https`
+- uses a scheme other than `http` or `https` (with no scheme, like `google.com`, `https://` is added)
 - is longer than 2048 characters
 - contains a username or password (`user:pass@`)
 - uses a custom port (anything other than 80 / 443)

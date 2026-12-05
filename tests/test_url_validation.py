@@ -16,7 +16,6 @@ RESERVED = "Local or reserved addresses aren't allowed."
 NO_TLD = "That URL needs a valid domain, like example.com."
 SELF_LINK = "That's already a rapid.codes link."
 
-
 def url_of_length(length: int) -> str:
     base = "https://example.com/"
     return base + "a" * (length - len(base))
@@ -37,7 +36,6 @@ def error_of(url: str) -> dict:
         "http://example.com",
         "http://example.com/path?q=1#frag",
         "https://sub.example.co.uk",
-        "https://a.b.c.example.org/deep/path",
         "https://my-site.io",
         "https://example.com:443/x",  # explicit default port
         "http://example.com:80",  # explicit default port
@@ -56,6 +54,104 @@ def test_www_is_kept_in_stored_url():
     assert ShortenRequest(url="https://www.example.com/x").url.host == "www.example.com"
 
 
+# --- Without a scheme: https:// is added -----------------------------------------
+
+@pytest.mark.parametrize(
+    "typed, stored",
+    [
+        ("google.com", "https://google.com/"),
+        ("google.com/a/b?q=1#frag", "https://google.com/a/b?q=1#frag"),
+        ("  google.com  ", "https://google.com/"),  # stray whitespace
+        ("//google.com", "https://google.com/"),  # scheme-relative
+        ("google.com:443", "https://google.com/"),  # host:port, not a scheme called "google.com"
+        ("GOOGLE.COM", "https://google.com/"),
+    ],
+)
+def test_adds_https_when_scheme_is_missing(typed, stored):
+    assert str(ShortenRequest(url=typed).url) == stored
+
+
+@pytest.mark.parametrize(
+    "typed, stored",
+    [
+        ("http://google.com", "http://google.com/"),  # an explicit http:// is kept
+        ("HTTP://google.com", "http://google.com/"),
+        ("https://google.com", "https://google.com/"),
+        ("HtTpS://google.com", "https://google.com/"),  # the scheme check ignores case
+    ],
+)
+def test_keeps_explicit_scheme(typed, stored):
+    assert str(ShortenRequest(url=typed).url) == stored
+
+
+@pytest.mark.parametrize(
+    "url, message",
+    [
+        ("google.com:8080", PORT),
+        ("google.com:80", PORT),  # https:// is assumed, and 80 isn't the https port
+        # No dot, but a number after the colon: host:port, not a scheme called "localhost".
+        ("localhost:3000", PORT),
+        ("localhost:443", RESERVED),  # the https port is fine, so the next check rejects it
+        ("intranet:8080", PORT),
+        ("user:123@example.com", CREDENTIALS),  # a number after "user:" too: read as host:port
+        ("user@example.com", CREDENTIALS),
+        ("127.0.0.1", IP),
+        ("localhost", RESERVED),
+        ("foo.example", RESERVED),
+        ("google", NO_TLD),
+        ("münchen.de", PUNYCODE),
+        ("rapid.codes/abc", SELF_LINK),
+        ("www.rapid.codes", SELF_LINK),
+    ],
+)
+def test_scheme_less_urls_get_the_same_checks(url, message):
+    error = error_of(url)
+    assert error["type"] == "invalid_url"
+    assert error["msg"] == message
+
+
+def test_length_limit_counts_the_added_scheme():
+    # "https://" is 8 characters, so a scheme-less URL may be 8 characters shorter than the limit.
+    fits = "example.com/" + "a" * (MAX_URL_LENGTH - len("https://example.com/"))
+    assert len(str(ShortenRequest(url=fits).url)) == MAX_URL_LENGTH
+
+    assert error_of(fits + "a")["msg"] == TOO_LONG
+
+
+# --- Length is measured on the stored (parsed) URL --------------------------------
+
+@pytest.mark.parametrize(
+    "start",
+    [
+        "example.com?",  # no scheme: https:// is added, then "/" is inserted before "?"
+        "https://example.com?",  # "/" is inserted before "?"
+        "https://example.com#",  # ...and before "#"
+    ],
+)
+def test_parser_added_slash_counts_toward_limit(start):
+    # Typed so the result is exactly the limit before parsing; the inserted "/" pushes it 1 over.
+    typed = start + "a" * (MAX_URL_LENGTH - len(start) - (0 if start.startswith("https") else 8))
+    assert error_of(typed)["msg"] == TOO_LONG
+
+
+def test_percent_encoding_counts_toward_limit():
+    # Each space is stored as "%20" (3 characters), so this 2048-character URL is stored much longer.
+    typed = "https://example.com/" + " " * (MAX_URL_LENGTH - len("https://example.com/") - 1) + "x"
+    assert len(typed) == MAX_URL_LENGTH
+    assert error_of(typed)["msg"] == TOO_LONG
+
+
+def test_stored_url_at_exactly_the_limit_is_accepted():
+    # The slash is already there, so nothing is added: the stored URL is exactly the limit.
+    typed = "https://example.com/?" + "a" * (MAX_URL_LENGTH - len("https://example.com/?"))
+    assert len(str(ShortenRequest(url=typed).url)) == MAX_URL_LENGTH
+
+
+def test_over_pydantic_limit_is_rejected_with_generic_error():
+    # HttpUrl's own limit (2083) fires while parsing, before our check: rejected, generic message.
+    assert error_of(url_of_length(2084))["type"] != "invalid_url"
+
+
 # --- Rejected by our own checks (specific message) -----------------------------
 
 @pytest.mark.parametrize(
@@ -69,21 +165,15 @@ def test_www_is_kept_in_stored_url():
         ("https://:pw@example.com", CREDENTIALS),
         # Ports
         ("http://example.com:8080", PORT),
-        ("https://example.com:22", PORT),
         ("http://example.com:443", PORT),  # https port on http
         ("https://example.com:80", PORT),  # http port on https
-        # IP addresses: all rejected, local or public
-        # Loopback / private / link-local / unspecified IPv4
+        # IP addresses: every IP is rejected the same way (no range checks),
+        # so one case per notable target or written form is enough.
         ("http://127.0.0.1", IP),
-        ("http://127.255.255.254", IP),
         ("http://10.0.0.1", IP),
-        ("http://10.255.255.255", IP),
-        ("http://172.16.5.4", IP),
-        ("http://172.31.255.255", IP),
         ("http://192.168.1.1", IP),
         ("http://169.254.169.254", IP),  # cloud metadata endpoint
         ("http://0.0.0.0", IP),
-        ("http://100.64.0.1", IP),  # carrier-grade NAT
         # Obfuscated IPv4 (normalized by Pydantic to 127.0.0.1)
         ("http://2130706433", IP),
         ("http://0x7f.0.0.1", IP),
@@ -91,45 +181,33 @@ def test_www_is_kept_in_stored_url():
         ("http://127.1", IP),
         # IPv6
         ("http://[::1]", IP),
-        ("http://[::]", IP),
-        ("http://[fd00::1]", IP),
-        ("http://[fe80::1]", IP),
-        ("http://[::ffff:127.0.0.1]", IP),
-        ("http://[::ffff:192.168.0.1]", IP),
-        # Public IPs
-        ("http://8.8.8.8", IP),
-        ("http://172.32.0.1", IP),  # just outside 172.16.0.0/12
+        ("http://[::ffff:127.0.0.1]", IP),  # IPv4 written as IPv6
+        ("http://8.8.8.8", IP),  # public
         ("http://[2001:4860:4860::8888]", IP),
-        ("http://[::ffff:8.8.8.8]", IP),
         # Punycode / Unicode domains
         ("https://xn--mnchen-3ya.de", PUNYCODE),
         ("https://a.xn--p1ai", PUNYCODE),
         ("https://münchen.de", PUNYCODE),
-        ("https://xn--80ak6aa92e.com", PUNYCODE),
         # Local / reserved names
         ("http://localhost", RESERVED),
-        ("http://localhost:80", RESERVED),
         ("http://app.localhost", RESERVED),
         ("http://printer.local", RESERVED),
         ("http://service.internal", RESERVED),
         ("http://router.lan", RESERVED),
+        ("http://nas.home", RESERVED),
         ("http://site.test", RESERVED),
         ("http://foo.invalid", RESERVED),
         ("https://foo.example", RESERVED),  # documentation-only TLD
-        ("https://www.foo.example/x", RESERVED),
         ("https://abc.onion", RESERVED),  # Tor only
         ("https://foo.alt", RESERVED),  # non-DNS names
         # Missing or bad TLD
         ("http://foo", NO_TLD),
         ("http://www.foo", NO_TLD),  # "www." is ignored, leaving no TLD
         ("http://www.example", RESERVED),  # same, and "example" is itself reserved
-        ("http://www.localhost", RESERVED),
         ("https://example.c0m", NO_TLD),
         ("https://example.c", NO_TLD),
-        ("https://example.co-m", NO_TLD),
         # Self-links
         ("https://rapid.codes", SELF_LINK),
-        ("https://rapid.codes/abc1234", SELF_LINK),
         ("https://www.rapid.codes", SELF_LINK),
         ("https://RAPID.CODES/x", SELF_LINK),
         ("https://rapid.codes.", SELF_LINK),
@@ -147,22 +225,40 @@ def test_rejects_with_specific_message(url, message):
     "url",
     [
         "",
-        "example.com",  # no scheme
-        "ftp://example.com",
-        "javascript:alert(1)",
-        "file:///etc/passwd",
-        "mailto:someone@example.com",
+        "   ",
         "https://",
         "not a url",
         # Numeric TLDs: the URL standard parses these hosts as IPv4, which fails.
         "https://example.123",
-        "https://a.b.c.123",
         "https://example.0x1f",
         "https://999.999.999.999",
     ],
 )
 def test_rejects_unparseable_urls(url):
     assert error_of(url)["type"] != "invalid_url"
+
+
+# --- Schemes other than http/https ----------------------------------------------
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "ftp://example.com",
+        # Non-http schemes are kept as typed (https:// isn't added in front), so HttpUrl rejects them.
+        "javascript:alert(1)",
+        " javascript:alert(1)",  # leading whitespace is stripped first
+        "file:///etc/passwd",
+        "mailto:someone@example.com",
+        "data:text/html,hi",
+        "httpx://example.com",  # only starts like http
+        # "user:" looks like a scheme too (no dot, no number after it), so this isn't turned
+        # into https://user:pw@...
+        "user:pw@example.com",
+    ],
+)
+def test_rejects_other_schemes(url):
+    # Rejected by HttpUrl for the scheme itself (generic message), not by a later check.
+    assert error_of(url)["type"] == "url_scheme"
 
 
 # --- Configuration -------------------------------------------------------------

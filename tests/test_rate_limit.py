@@ -2,9 +2,6 @@
 
 from types import SimpleNamespace
 
-import pytest
-
-from app.core import config
 from limits.storage import memory
 
 LIMIT_PER_MINUTE = 10
@@ -66,11 +63,6 @@ def test_cross_site_requests_do_not_count(client):
 
 # --- Client IP behind a proxy --------------------------------------------------
 
-@pytest.fixture
-def behind_proxy(monkeypatch):
-    monkeypatch.setattr(config, "TRUST_PROXY_HEADERS", True)
-
-
 def forwarded(*ips):
     return {"X-Forwarded-For": ", ".join(ips)}
 
@@ -97,6 +89,21 @@ def test_repeated_forwarded_headers_use_the_last_entry_overall(client, behind_pr
     # A different fake first line doesn't give a fresh limit.
     faked = [("X-Forwarded-For", "8.8.8.8"), ("X-Forwarded-For", "1.1.1.1")]
     assert shorten(client, faked).status_code == 429
+
+
+def test_empty_forwarded_header_falls_back_to_connection_ip(client, behind_proxy):
+    # A blank last entry isn't an IP: the connection's own address is counted instead,
+    # so the same blank header can't be used to share (or dodge) a limit.
+    use_up_limit(client, forwarded(""))
+
+    assert shorten(client).status_code == 429  # same connection IP, no header
+
+
+def test_redirects_are_not_rate_limited(client):
+    code = shorten(client).json()["code"]
+
+    for _ in range(LIMIT_PER_MINUTE * 3):
+        assert client.get(f"/{code}", follow_redirects=False).status_code == 307
 
 
 def test_forwarded_header_ignored_without_proxy(client):

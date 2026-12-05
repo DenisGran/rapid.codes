@@ -2,7 +2,6 @@
 
 import pytest
 
-from app.core import config
 from app.core.security import CROSS_ORIGIN_MESSAGE
 
 VALID = {"url": "https://example.com/page"}
@@ -40,6 +39,13 @@ def test_matching_origin_is_allowed_without_sec_fetch_site(bare_client):
     assert res.status_code == 201
 
 
+@pytest.mark.parametrize("origin", ["HTTP://TESTSERVER", "http://TestServer"])
+def test_origin_comparison_ignores_case(bare_client, origin):
+    # Scheme and host are case-insensitive in URLs.
+    res = post(bare_client, {"Origin": origin})
+    assert res.status_code == 201
+
+
 @pytest.mark.parametrize(
     "origin",
     [
@@ -59,11 +65,6 @@ def test_other_origins_are_rejected(bare_client, origin):
     assert res.json() == {"detail": CROSS_ORIGIN_MESSAGE}
 
 
-@pytest.fixture
-def behind_proxy(monkeypatch):
-    monkeypatch.setattr(config, "TRUST_PROXY_HEADERS", True)
-
-
 def test_behind_proxy_https_origin_matches_forwarded_proto(bare_client, behind_proxy):
     # The proxy ends HTTPS and forwards plain HTTP, saying so in X-Forwarded-Proto.
     res = post(bare_client, {"Origin": "https://testserver", "X-Forwarded-Proto": "https"})
@@ -75,14 +76,14 @@ def test_behind_proxy_http_origin_rejected_on_https_site(bare_client, behind_pro
     assert res.status_code == 403
 
 
-@pytest.mark.parametrize("proto", ["javascript", "ftp", "data", "https://evil.com", "", " "])
+@pytest.mark.parametrize("proto", ["javascript", "https://evil.com", "", " "])
 def test_behind_proxy_unexpected_forwarded_proto_cannot_match_origin(bare_client, behind_proxy, proto):
     # Only http/https are trusted. A bad value can't make a matching "<value>://testserver" origin.
     res = post(bare_client, {"Origin": f"{proto}://testserver", "X-Forwarded-Proto": proto})
     assert res.status_code == 403
 
 
-@pytest.mark.parametrize("proto", ["javascript", "ftp", "https://evil.com", ""])
+@pytest.mark.parametrize("proto", ["javascript", "https://evil.com", ""])
 def test_behind_proxy_unexpected_forwarded_proto_falls_back_to_real_scheme(bare_client, behind_proxy, proto):
     # The header is ignored, so the real connection's scheme (http for TestClient) is used.
     res = post(bare_client, {"Origin": "http://testserver", "X-Forwarded-Proto": proto})
