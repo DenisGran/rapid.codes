@@ -22,10 +22,30 @@ RESERVED_TLDS = {
 # A TLD that looks real: 2-63 ASCII letters. Not checked against the official TLD list.
 TLD_PATTERN = re.compile(r"^[a-z]{2,63}$")
 
+# Text that starts with a URL scheme, e.g. "https:", "mailto:", "javascript:".
+SCHEME_PATTERN = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+
+# Scheme added when the user types just "google.com".
+DEFAULT_SCHEME = "https"
+
 
 def invalid(message: str) -> PydanticCustomError:
     # A custom error type lets the error handler show this exact message to the user.
     return PydanticCustomError("invalid_url", message)
+
+
+def add_default_scheme(text: str) -> str:
+    """Turn "google.com" into "https://google.com". Text that already has a scheme is left alone."""
+    if text.startswith("//"):  # scheme-relative, e.g. "//google.com"
+        return f"{DEFAULT_SCHEME}:{text}"
+
+    match = SCHEME_PATTERN.match(text)
+    # A real scheme has no dot. "google.com:443" also matches the pattern, but that's host:port.
+    # Non-http schemes (mailto:, javascript:, ftp://) are kept, so HttpUrl still rejects them.
+    if match and "." not in match.group():
+        return text
+
+    return f"{DEFAULT_SCHEME}://{text}"
 
 
 def normalize_host(host: str) -> str:
@@ -39,14 +59,22 @@ class ShortenRequest(BaseModel):
 
     @field_validator("url", mode="before")
     @classmethod
-    def check_length(cls, input_url):
-        # Runs before parsing: HttpUrl has its own, longer limit (2083) that would otherwise fire
-        # first with a generic error.
+    def normalize_input(cls, input_url):
+        # Runs before parsing, so HttpUrl sees a full URL even when the user typed "google.com".
 
         # input_url can be an int, None, str or anything else the client sends in the `url` field.
-        if isinstance(input_url, str) and len(input_url) > MAX_URL_LENGTH:
+        # Only strings are touched; anything else goes to HttpUrl, which rejects it.
+        if not isinstance(input_url, str):
+            return input_url
+
+        url = add_default_scheme(input_url.strip())
+
+        # Checked on the final URL (including any added "https://"), so stored URLs stay within the
+        # limit. Also checked before parsing: HttpUrl has its own, longer limit (2083) that would
+        # otherwise fire first with a generic error.
+        if len(url) > MAX_URL_LENGTH:
             raise invalid(f"That URL is too long (max {MAX_URL_LENGTH} characters).")
-        return input_url
+        return url
 
     @field_validator("url", mode="after")
     @classmethod

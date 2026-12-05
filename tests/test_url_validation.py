@@ -56,6 +56,67 @@ def test_www_is_kept_in_stored_url():
     assert ShortenRequest(url="https://www.example.com/x").url.host == "www.example.com"
 
 
+# --- Without a scheme: https:// is added -----------------------------------------
+
+@pytest.mark.parametrize(
+    "typed, stored",
+    [
+        ("google.com", "https://google.com/"),
+        ("www.google.com", "https://www.google.com/"),
+        ("google.com/a/b?q=1#frag", "https://google.com/a/b?q=1#frag"),
+        ("  google.com  ", "https://google.com/"),  # stray whitespace
+        ("//google.com", "https://google.com/"),  # scheme-relative
+        ("google.com:443", "https://google.com/"),  # host:port, not a scheme called "google.com"
+        ("sub.example.co.uk/path", "https://sub.example.co.uk/path"),
+        ("GOOGLE.COM", "https://google.com/"),
+    ],
+)
+def test_adds_https_when_scheme_is_missing(typed, stored):
+    assert str(ShortenRequest(url=typed).url) == stored
+
+
+@pytest.mark.parametrize(
+    "typed, stored",
+    [
+        ("http://google.com", "http://google.com/"),  # an explicit http:// is kept
+        ("HTTP://google.com", "http://google.com/"),
+        ("https://google.com", "https://google.com/"),
+    ],
+)
+def test_keeps_explicit_scheme(typed, stored):
+    assert str(ShortenRequest(url=typed).url) == stored
+
+
+@pytest.mark.parametrize(
+    "url, message",
+    [
+        ("google.com:8080", PORT),
+        ("google.com:80", PORT),  # https:// is assumed, and 80 isn't the https port
+        ("user@example.com", CREDENTIALS),
+        ("127.0.0.1", IP),
+        ("127.0.0.1/admin", IP),
+        ("localhost", RESERVED),
+        ("foo.example", RESERVED),
+        ("google", NO_TLD),
+        ("münchen.de", PUNYCODE),
+        ("rapid.codes/abc", SELF_LINK),
+        ("www.rapid.codes", SELF_LINK),
+    ],
+)
+def test_scheme_less_urls_get_the_same_checks(url, message):
+    error = error_of(url)
+    assert error["type"] == "invalid_url"
+    assert error["msg"] == message
+
+
+def test_length_limit_counts_the_added_scheme():
+    # "https://" is 8 characters, so a scheme-less URL may be 8 characters shorter than the limit.
+    fits = "example.com/" + "a" * (MAX_URL_LENGTH - len("https://example.com/"))
+    assert len(str(ShortenRequest(url=fits).url)) == MAX_URL_LENGTH
+
+    assert error_of(fits + "a")["msg"] == TOO_LONG
+
+
 # --- Rejected by our own checks (specific message) -----------------------------
 
 @pytest.mark.parametrize(
@@ -147,11 +208,17 @@ def test_rejects_with_specific_message(url, message):
     "url",
     [
         "",
-        "example.com",  # no scheme
+        "   ",
         "ftp://example.com",
+        # Non-http schemes are kept as typed (https:// isn't added in front), so they're still rejected.
         "javascript:alert(1)",
+        "JavaScript:alert(1)",
         "file:///etc/passwd",
         "mailto:someone@example.com",
+        "data:text/html,hi",
+        # "user:" looks like a scheme too, so this isn't turned into https://user:pw@... It's still
+        # rejected, just with the generic message instead of the credentials one.
+        "user:pw@example.com",
         "https://",
         "not a url",
         # Numeric TLDs: the URL standard parses these hosts as IPv4, which fails.

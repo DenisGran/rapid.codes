@@ -74,6 +74,24 @@ def test_short_link_redirects_to_original(client):
     assert res.headers["location"] == "https://example.com/target"
 
 
+def test_url_without_scheme_is_shortened_as_https(client):
+    res = client.post("/shorten", json={"url": "google.com"})
+
+    assert res.status_code == 201
+    data = res.json()
+    assert data["original_url"] == "https://google.com/"
+
+    redirect = client.get(f"/{data['code']}", follow_redirects=False)
+    assert redirect.headers["location"] == "https://google.com/"
+
+
+def test_url_without_scheme_gets_specific_error(client):
+    res = client.post("/shorten", json={"url": "localhost"})
+
+    assert res.status_code == 422
+    assert res.json() == {"detail": "Local or reserved addresses aren't allowed."}
+
+
 @pytest.mark.parametrize(
     "url, message",
     [
