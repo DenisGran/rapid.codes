@@ -15,8 +15,6 @@ PUNYCODE = "Internationalized (punycode) domains aren't allowed."
 RESERVED = "Local or reserved addresses aren't allowed."
 NO_TLD = "That URL needs a valid domain, like example.com."
 SELF_LINK = "That's already a rapid.codes link."
-SCHEME = "Only http and https links are allowed."
-
 
 def url_of_length(length: int) -> str:
     base = "https://example.com/"
@@ -246,7 +244,7 @@ def test_rejects_unparseable_urls(url):
     "url",
     [
         "ftp://example.com",
-        # Non-http schemes are kept as typed (https:// isn't added in front), then rejected.
+        # Non-http schemes are kept as typed (https:// isn't added in front), so HttpUrl rejects them.
         "javascript:alert(1)",
         " javascript:alert(1)",  # leading whitespace is stripped first
         "file:///etc/passwd",
@@ -259,9 +257,8 @@ def test_rejects_unparseable_urls(url):
     ],
 )
 def test_rejects_other_schemes(url):
-    error = error_of(url)
-    assert error["type"] == "invalid_url"
-    assert error["msg"] == SCHEME
+    # Rejected by HttpUrl for the scheme itself (generic message), not by a later check.
+    assert error_of(url)["type"] == "url_scheme"
 
 
 # --- Configuration -------------------------------------------------------------

@@ -8,7 +8,6 @@ from app.core import config
 
 MAX_URL_LENGTH = 2048
 ALLOWED_PORTS = {"http": 80, "https": 443}
-ALLOWED_SCHEMES = set(ALLOWED_PORTS)  # {"http", "https"}
 
 # Top-level names that never reach a public website:
 # - local networks: localhost, local, internal, lan, home
@@ -43,7 +42,7 @@ def add_default_scheme(text: str) -> str:
     match = SCHEME_PATTERN.match(text)
     # "google.com:443" and "localhost:3000" also match the pattern, but they're host:port.
     # A real scheme has no dot, and isn't followed by a number.
-    # Non-http schemes (mailto:, javascript:, ftp://) are kept, so prepare_input can reject them.
+    # Non-http schemes (mailto:, javascript:, ftp://) are kept, so HttpUrl rejects them.
     if match and "." not in match.group() and not text[match.end():][:1].isdigit():
         return text
 
@@ -67,15 +66,7 @@ class ShortenRequest(BaseModel):
         if not isinstance(value, str):
             return value  # not text: HttpUrl rejects it
 
-        text = add_default_scheme(value.strip())
-
-        # After add_default_scheme, the text always starts with "<scheme>:".
-        # Reject other schemes here with a clear message, instead of HttpUrl's generic one.
-        scheme = text.split(":", 1)[0].lower()
-        if scheme not in ALLOWED_SCHEMES:
-            raise invalid("Only http and https links are allowed.")
-
-        return text
+        return add_default_scheme(value.strip())
 
     @field_validator("url", mode="after")
     @classmethod

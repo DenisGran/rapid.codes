@@ -88,7 +88,6 @@ def test_url_without_scheme_is_shortened_as_https(client):
         ("https://user:pw@example.com", "URLs with a username or password aren't allowed."),
         ("http://example.com:8080", "URLs with a custom port aren't allowed."),
         ("https://rapid.codes/abc", "That's already a rapid.codes link."),
-        ("javascript:alert(1)", "Only http and https links are allowed."),
         # 2049 characters: over our limit, under Pydantic's own (2083), so our message is shown.
         ("https://example.com/" + "a" * 2029, "That URL is too long (max 2048 characters)."),
     ],
@@ -104,6 +103,7 @@ def test_rejects_with_specific_message(client, url, message):
     "body",
     [
         {"url": "not a url"},
+        {"url": "javascript:alert(1)"},  # rejected by HttpUrl's scheme check
         {"url": 123},
         {},
     ],
