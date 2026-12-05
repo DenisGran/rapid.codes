@@ -59,19 +59,16 @@ class ShortenRequest(BaseModel):
 
     @field_validator("url", mode="before")
     @classmethod
-    def normalize_input(cls, input_url):
-        # Runs before parsing, so HttpUrl sees a full URL even when the user typed "google.com".
+    def prepare_input(cls, value):
+        """Runs before HttpUrl parses the value: clean up what the user typed."""
+        # value can be an int, None, a str or anything else the client sends in the `url` field.
+        if not isinstance(value, str):
+            return value  # not text: HttpUrl rejects it
 
-        # input_url can be an int, None, str or anything else the client sends in the `url` field.
-        # Only strings are touched; anything else goes to HttpUrl, which rejects it.
-        if not isinstance(input_url, str):
-            return input_url
+        url = add_default_scheme(value.strip())
 
-        url = add_default_scheme(input_url.strip())
-
-        # Checked on the final URL (including any added "https://"), so stored URLs stay within the
-        # limit. Also checked before parsing: HttpUrl has its own, longer limit (2083) that would
-        # otherwise fire first with a generic error.
+        # After adding https://, so the stored URL fits. Also before parsing: HttpUrl has its own,
+        # longer limit (2083) that would otherwise fire first with a generic error.
         if len(url) > MAX_URL_LENGTH:
             raise invalid(f"That URL is too long (max {MAX_URL_LENGTH} characters).")
         return url
