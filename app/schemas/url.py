@@ -22,10 +22,30 @@ RESERVED_TLDS = {
 # A TLD that looks real: 2-63 ASCII letters. Not checked against the official TLD list.
 TLD_PATTERN = re.compile(r"^[a-z]{2,63}$")
 
+# Text that starts with a URL scheme, e.g. "https:", "mailto:", "javascript:".
+SCHEME_PATTERN = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
+
+# Scheme added when the user types just "google.com".
+DEFAULT_SCHEME = "https"
+
 
 def invalid(message: str) -> PydanticCustomError:
     # A custom error type lets the error handler show this exact message to the user.
     return PydanticCustomError("invalid_url", message)
+
+
+def add_default_scheme(text: str) -> str:
+    """Turn "google.com" into "https://google.com". Text that already has a scheme is left alone."""
+    if text.startswith("//"):  # scheme-relative, e.g. "//google.com"
+        return f"{DEFAULT_SCHEME}:{text}"
+
+    match = SCHEME_PATTERN.match(text)
+    # A real scheme has no dot. "google.com:443" also matches the pattern, but that's host:port.
+    # Non-http schemes (mailto:, javascript:, ftp://) are kept, so HttpUrl still rejects them.
+    if match and "." not in match.group():
+        return text
+
+    return f"{DEFAULT_SCHEME}://{text}"
 
 
 def normalize_host(host: str) -> str:
@@ -39,20 +59,26 @@ class ShortenRequest(BaseModel):
 
     @field_validator("url", mode="before")
     @classmethod
-    def check_length(cls, input_url):
-        # Runs before parsing: HttpUrl has its own, longer limit (2083) that would otherwise fire
-        # first with a generic error.
+    def prepare_input(cls, value):
+        """Runs before HttpUrl parses the value: clean up what the user typed."""
+        # value can be an int, None, a str or anything else the client sends in the `url` field.
+        if not isinstance(value, str):
+            return value  # not text: HttpUrl rejects it
 
-        # input_url can be an int, None, str or anything else the client sends in the `url` field.
-        if isinstance(input_url, str) and len(input_url) > MAX_URL_LENGTH:
-            raise invalid(f"That URL is too long (max {MAX_URL_LENGTH} characters).")
-        return input_url
+        return add_default_scheme(value.strip())
 
     @field_validator("url", mode="after")
     @classmethod
     def check_url(cls, url: HttpUrl) -> HttpUrl:
         # Pydantic has already lowercased the host, turned Unicode domains into punycode,
         # and normalized odd IPv4 forms (2130706433, 0x7f.0.0.1, 127.1) to dotted form.
+
+        # Measured on the parsed URL, which is what gets stored and redirected to. It can be longer
+        # than what was typed: Pydantic adds "/" before "?" or "#" and percent-encodes characters
+        # (a space becomes "%20").
+        if len(str(url)) > MAX_URL_LENGTH:
+            raise invalid(f"That URL is too long (max {MAX_URL_LENGTH} characters).")
+
         if url.username or url.password:
             raise invalid("URLs with a username or password aren't allowed.")
 

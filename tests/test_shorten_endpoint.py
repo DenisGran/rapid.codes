@@ -74,6 +74,24 @@ def test_short_link_redirects_to_original(client):
     assert res.headers["location"] == "https://example.com/target"
 
 
+def test_url_without_scheme_is_shortened_as_https(client):
+    res = client.post("/shorten", json={"url": "google.com"})
+
+    assert res.status_code == 201
+    data = res.json()
+    assert data["original_url"] == "https://google.com/"
+
+    redirect = client.get(f"/{data['code']}", follow_redirects=False)
+    assert redirect.headers["location"] == "https://google.com/"
+
+
+def test_url_without_scheme_gets_specific_error(client):
+    res = client.post("/shorten", json={"url": "localhost"})
+
+    assert res.status_code == 422
+    assert res.json() == {"detail": "Local or reserved addresses aren't allowed."}
+
+
 @pytest.mark.parametrize(
     "url, message",
     [
@@ -87,7 +105,8 @@ def test_short_link_redirects_to_original(client):
         ("https://user:pw@example.com", "URLs with a username or password aren't allowed."),
         ("http://example.com:8080", "URLs with a custom port aren't allowed."),
         ("https://rapid.codes/abc", "That's already a rapid.codes link."),
-        ("https://example.com/" + "a" * 2100, "That URL is too long (max 2048 characters)."),
+        # 2049 characters: over our limit, under Pydantic's own (2083), so our message is shown.
+        ("https://example.com/" + "a" * 2029, "That URL is too long (max 2048 characters)."),
     ],
 )
 def test_rejects_with_specific_message(client, url, message):
@@ -103,6 +122,8 @@ def test_rejects_with_specific_message(client, url, message):
         {"url": "not a url"},
         {"url": "ftp://example.com"},
         {"url": "https://example.123"},  # numeric TLD
+        # Over Pydantic's own limit (2083): it fails while parsing, before our "too long" check.
+        {"url": "https://example.com/" + "a" * 2100},
         {"url": 123},
         {"url": None},
         {},
