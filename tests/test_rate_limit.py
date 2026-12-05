@@ -37,14 +37,11 @@ def test_daily_limit_across_minute_windows(client, monkeypatch):
     assert shorten(client).status_code == 429
 
 
-def test_blocked_request_creates_nothing(client):
-    from app.services import shortener
-
+def test_blocked_request_creates_nothing(client, link_count):
     use_up_limit(client)
-    before = dict(shortener.urls)
     shorten(client)
 
-    assert shortener.urls == before
+    assert link_count() == LIMIT_PER_MINUTE
 
 
 def test_invalid_urls_do_not_count(client):

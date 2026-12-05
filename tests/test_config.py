@@ -14,7 +14,20 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 # Prints what the app serves, as "<path> <status>" lines, then whether the home page links to /docs.
 PROBE = """
 from fastapi.testclient import TestClient
+from app.db.session import get_session
 from app.main import app
+from app.services import shortener
+
+# With docs off, /docs falls through to the short-link route. Answer "not found" without a database.
+async def no_database():
+    yield None
+
+async def not_found(session, code):
+    return None
+
+app.dependency_overrides[get_session] = no_database
+shortener.get_original_url = not_found
+
 client = TestClient(app)
 for path in ["/docs", "/redoc", "/openapi.json"]:
     print(path, client.get(path).status_code)
@@ -22,8 +35,13 @@ print("docs-link", 'href="/docs"' in client.get("/").text)
 """
 
 
+SETTINGS = {"PUBLIC_HOST", "PROD", "DATABASE_URL", "LINK_TTL_DAYS"}
+
+
 def run_python(code: str, **env: str) -> subprocess.CompletedProcess:
-    full_env = {k: v for k, v in os.environ.items() if k not in {"PUBLIC_HOST", "PROD"}}
+    # Start from no settings at all, except a DATABASE_URL (the app never connects on import).
+    full_env = {k: v for k, v in os.environ.items() if k not in SETTINGS}
+    full_env["DATABASE_URL"] = "postgresql://user:password@localhost:5432/unused"
     full_env.update(env)
     return subprocess.run(
         [sys.executable, "-c", code],
@@ -73,3 +91,25 @@ def test_public_host_is_stripped_and_lowercased():
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "rapid.codes"
+
+
+def test_missing_database_url_stops_the_app():
+    result = run_python("import app.main", PUBLIC_HOST="rapid.codes", DATABASE_URL="")
+
+    assert result.returncode != 0
+    assert "RuntimeError" in result.stderr
+    assert "DATABASE_URL" in result.stderr
+
+
+def read_setting(name: str, **env: str) -> str:
+    result = run_python(f"from app.core import config; print(config.{name})", PUBLIC_HOST="rapid.codes", **env)
+    assert result.returncode == 0, result.stderr
+    return result.stdout.strip()
+
+
+def test_links_last_30_days_by_default():
+    assert read_setting("LINK_TTL_DAYS") == "30"
+
+
+def test_link_lifetime_can_be_changed():
+    assert read_setting("LINK_TTL_DAYS", LINK_TTL_DAYS="7") == "7"

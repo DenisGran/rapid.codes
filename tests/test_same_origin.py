@@ -121,13 +121,10 @@ def test_cross_site_is_rejected_before_body_validation(bare_client):
     assert res.status_code == 403
 
 
-def test_rejected_request_creates_nothing(bare_client):
-    from app.services import shortener
-
-    before = dict(shortener.urls)
+def test_rejected_request_creates_nothing(bare_client, link_count):
     post(bare_client, {"Sec-Fetch-Site": "cross-site"})
 
-    assert shortener.urls == before
+    assert link_count() == 0
 
 
 def test_short_links_work_for_everyone(client, bare_client):

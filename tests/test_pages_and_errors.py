@@ -64,14 +64,14 @@ def test_429_page_for_browsers(client):
 
 @pytest.fixture
 def broken_shortener(monkeypatch):
-    def crash(url):
+    async def crash(session, url):
         raise RuntimeError("database exploded at /secret/path")
 
     monkeypatch.setattr(shortener, "create_short_link", crash)
 
 
 @pytest.fixture
-def crash_client():
+def crash_client(db):
     # By default TestClient re-raises server errors in the test. Here we want the 500 response.
     return TestClient(app, raise_server_exceptions=False, headers={"Sec-Fetch-Site": "same-origin"})
 

@@ -13,6 +13,18 @@ if not PUBLIC_HOST:
         "Set it to the domain this app is served on, e.g. PUBLIC_HOST=rapid.codes"
     )
 
+# PostgreSQL connection string. Heroku Postgres sets it automatically (postgres://...).
+# Locally: postgresql://user:password@localhost:5432/rapid_codes
+DATABASE_URL: str = os.getenv("DATABASE_URL", "").strip()
+if not DATABASE_URL:
+    raise RuntimeError(
+        "The DATABASE_URL environment variable is not set. Set it to your PostgreSQL database, "
+        "e.g. DATABASE_URL=postgresql://postgres:password@localhost:5432/rapid_codes"
+    )
+
+# How long a short link works. Expired links return 404 and are deleted by the daily cleanup job.
+LINK_TTL_DAYS: int = int(os.getenv("LINK_TTL_DAYS", "30"))
+
 # Set to true when running behind a proxy that appends the client IP to X-Forwarded-For
 # (e.g. Heroku's router). Rate limiting then uses that IP instead of the proxy's.
 # Leave false otherwise: without a proxy, clients could fake the header to dodge limits.

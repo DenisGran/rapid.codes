@@ -122,10 +122,7 @@ def test_invalid_json_gets_generic_message(client):
     assert res.json() == {"detail": GENERIC}
 
 
-def test_rejected_url_is_not_stored(client):
-    from app.services import shortener
-
-    before = dict(shortener.urls)
+def test_rejected_url_is_not_stored(client, link_count):
     client.post("/shorten", json={"url": "http://127.0.0.1/admin"})
 
-    assert shortener.urls == before
+    assert link_count() == 0
