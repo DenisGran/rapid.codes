@@ -117,6 +117,40 @@ def test_length_limit_counts_the_added_scheme():
     assert error_of(fits + "a")["msg"] == TOO_LONG
 
 
+# --- Length is measured on the stored (parsed) URL --------------------------------
+
+@pytest.mark.parametrize(
+    "start",
+    [
+        "example.com?",  # no scheme: https:// is added, then "/" is inserted before "?"
+        "https://example.com?",  # "/" is inserted before "?"
+        "https://example.com#",  # ...and before "#"
+    ],
+)
+def test_parser_added_slash_counts_toward_limit(start):
+    # Typed so the result is exactly the limit before parsing; the inserted "/" pushes it 1 over.
+    typed = start + "a" * (MAX_URL_LENGTH - len(start) - (0 if start.startswith("https") else 8))
+    assert error_of(typed)["msg"] == TOO_LONG
+
+
+def test_percent_encoding_counts_toward_limit():
+    # Each space is stored as "%20" (3 characters), so this 2048-character URL is stored much longer.
+    typed = "https://example.com/" + " " * (MAX_URL_LENGTH - len("https://example.com/") - 1) + "x"
+    assert len(typed) == MAX_URL_LENGTH
+    assert error_of(typed)["msg"] == TOO_LONG
+
+
+def test_stored_url_at_exactly_the_limit_is_accepted():
+    # The slash is already there, so nothing is added: the stored URL is exactly the limit.
+    typed = "https://example.com/?" + "a" * (MAX_URL_LENGTH - len("https://example.com/?"))
+    assert len(str(ShortenRequest(url=typed).url)) == MAX_URL_LENGTH
+
+
+def test_over_pydantic_limit_is_rejected_with_generic_error():
+    # HttpUrl's own limit (2083) fires while parsing, before our check: rejected, generic message.
+    assert error_of(url_of_length(2084))["type"] != "invalid_url"
+
+
 # --- Rejected by our own checks (specific message) -----------------------------
 
 @pytest.mark.parametrize(

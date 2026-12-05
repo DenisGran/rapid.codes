@@ -65,19 +65,20 @@ class ShortenRequest(BaseModel):
         if not isinstance(value, str):
             return value  # not text: HttpUrl rejects it
 
-        url = add_default_scheme(value.strip())
-
-        # After adding https://, so the stored URL fits. Also before parsing: HttpUrl has its own,
-        # longer limit (2083) that would otherwise fire first with a generic error.
-        if len(url) > MAX_URL_LENGTH:
-            raise invalid(f"That URL is too long (max {MAX_URL_LENGTH} characters).")
-        return url
+        return add_default_scheme(value.strip())
 
     @field_validator("url", mode="after")
     @classmethod
     def check_url(cls, url: HttpUrl) -> HttpUrl:
         # Pydantic has already lowercased the host, turned Unicode domains into punycode,
         # and normalized odd IPv4 forms (2130706433, 0x7f.0.0.1, 127.1) to dotted form.
+
+        # Measured on the parsed URL, which is what gets stored and redirected to. It can be longer
+        # than what was typed: Pydantic adds "/" before "?" or "#" and percent-encodes characters
+        # (a space becomes "%20").
+        if len(str(url)) > MAX_URL_LENGTH:
+            raise invalid(f"That URL is too long (max {MAX_URL_LENGTH} characters).")
+
         if url.username or url.password:
             raise invalid("URLs with a username or password aren't allowed.")
 
