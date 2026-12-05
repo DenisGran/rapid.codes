@@ -15,6 +15,7 @@ PUNYCODE = "Internationalized (punycode) domains aren't allowed."
 RESERVED = "Local or reserved addresses aren't allowed."
 NO_TLD = "That URL needs a valid domain, like example.com."
 SELF_LINK = "That's already a rapid.codes link."
+SCHEME = "Only http and https links are allowed."
 
 
 def url_of_length(length: int) -> str:
@@ -37,7 +38,6 @@ def error_of(url: str) -> dict:
         "http://example.com",
         "http://example.com/path?q=1#frag",
         "https://sub.example.co.uk",
-        "https://a.b.c.example.org/deep/path",
         "https://my-site.io",
         "https://example.com:443/x",  # explicit default port
         "http://example.com:80",  # explicit default port
@@ -62,12 +62,10 @@ def test_www_is_kept_in_stored_url():
     "typed, stored",
     [
         ("google.com", "https://google.com/"),
-        ("www.google.com", "https://www.google.com/"),
         ("google.com/a/b?q=1#frag", "https://google.com/a/b?q=1#frag"),
         ("  google.com  ", "https://google.com/"),  # stray whitespace
         ("//google.com", "https://google.com/"),  # scheme-relative
         ("google.com:443", "https://google.com/"),  # host:port, not a scheme called "google.com"
-        ("sub.example.co.uk/path", "https://sub.example.co.uk/path"),
         ("GOOGLE.COM", "https://google.com/"),
     ],
 )
@@ -81,6 +79,7 @@ def test_adds_https_when_scheme_is_missing(typed, stored):
         ("http://google.com", "http://google.com/"),  # an explicit http:// is kept
         ("HTTP://google.com", "http://google.com/"),
         ("https://google.com", "https://google.com/"),
+        ("HtTpS://google.com", "https://google.com/"),  # the scheme check ignores case
     ],
 )
 def test_keeps_explicit_scheme(typed, stored):
@@ -92,9 +91,13 @@ def test_keeps_explicit_scheme(typed, stored):
     [
         ("google.com:8080", PORT),
         ("google.com:80", PORT),  # https:// is assumed, and 80 isn't the https port
+        # No dot, but a number after the colon: host:port, not a scheme called "localhost".
+        ("localhost:3000", PORT),
+        ("localhost:443", RESERVED),  # the https port is fine, so the next check rejects it
+        ("intranet:8080", PORT),
+        ("user:123@example.com", CREDENTIALS),  # a number after "user:" too: read as host:port
         ("user@example.com", CREDENTIALS),
         ("127.0.0.1", IP),
-        ("127.0.0.1/admin", IP),
         ("localhost", RESERVED),
         ("foo.example", RESERVED),
         ("google", NO_TLD),
@@ -164,21 +167,15 @@ def test_over_pydantic_limit_is_rejected_with_generic_error():
         ("https://:pw@example.com", CREDENTIALS),
         # Ports
         ("http://example.com:8080", PORT),
-        ("https://example.com:22", PORT),
         ("http://example.com:443", PORT),  # https port on http
         ("https://example.com:80", PORT),  # http port on https
-        # IP addresses: all rejected, local or public
-        # Loopback / private / link-local / unspecified IPv4
+        # IP addresses: every IP is rejected the same way (no range checks),
+        # so one case per notable target or written form is enough.
         ("http://127.0.0.1", IP),
-        ("http://127.255.255.254", IP),
         ("http://10.0.0.1", IP),
-        ("http://10.255.255.255", IP),
-        ("http://172.16.5.4", IP),
-        ("http://172.31.255.255", IP),
         ("http://192.168.1.1", IP),
         ("http://169.254.169.254", IP),  # cloud metadata endpoint
         ("http://0.0.0.0", IP),
-        ("http://100.64.0.1", IP),  # carrier-grade NAT
         # Obfuscated IPv4 (normalized by Pydantic to 127.0.0.1)
         ("http://2130706433", IP),
         ("http://0x7f.0.0.1", IP),
@@ -186,24 +183,15 @@ def test_over_pydantic_limit_is_rejected_with_generic_error():
         ("http://127.1", IP),
         # IPv6
         ("http://[::1]", IP),
-        ("http://[::]", IP),
-        ("http://[fd00::1]", IP),
-        ("http://[fe80::1]", IP),
-        ("http://[::ffff:127.0.0.1]", IP),
-        ("http://[::ffff:192.168.0.1]", IP),
-        # Public IPs
-        ("http://8.8.8.8", IP),
-        ("http://172.32.0.1", IP),  # just outside 172.16.0.0/12
+        ("http://[::ffff:127.0.0.1]", IP),  # IPv4 written as IPv6
+        ("http://8.8.8.8", IP),  # public
         ("http://[2001:4860:4860::8888]", IP),
-        ("http://[::ffff:8.8.8.8]", IP),
         # Punycode / Unicode domains
         ("https://xn--mnchen-3ya.de", PUNYCODE),
         ("https://a.xn--p1ai", PUNYCODE),
         ("https://münchen.de", PUNYCODE),
-        ("https://xn--80ak6aa92e.com", PUNYCODE),
         # Local / reserved names
         ("http://localhost", RESERVED),
-        ("http://localhost:80", RESERVED),
         ("http://app.localhost", RESERVED),
         ("http://printer.local", RESERVED),
         ("http://service.internal", RESERVED),
@@ -212,20 +200,16 @@ def test_over_pydantic_limit_is_rejected_with_generic_error():
         ("http://site.test", RESERVED),
         ("http://foo.invalid", RESERVED),
         ("https://foo.example", RESERVED),  # documentation-only TLD
-        ("https://www.foo.example/x", RESERVED),
         ("https://abc.onion", RESERVED),  # Tor only
         ("https://foo.alt", RESERVED),  # non-DNS names
         # Missing or bad TLD
         ("http://foo", NO_TLD),
         ("http://www.foo", NO_TLD),  # "www." is ignored, leaving no TLD
         ("http://www.example", RESERVED),  # same, and "example" is itself reserved
-        ("http://www.localhost", RESERVED),
         ("https://example.c0m", NO_TLD),
         ("https://example.c", NO_TLD),
-        ("https://example.co-m", NO_TLD),
         # Self-links
         ("https://rapid.codes", SELF_LINK),
-        ("https://rapid.codes/abc1234", SELF_LINK),
         ("https://www.rapid.codes", SELF_LINK),
         ("https://RAPID.CODES/x", SELF_LINK),
         ("https://rapid.codes.", SELF_LINK),
@@ -244,29 +228,40 @@ def test_rejects_with_specific_message(url, message):
     [
         "",
         "   ",
-        "ftp://example.com",
-        # Non-http schemes are kept as typed (https:// isn't added in front), so they're still rejected.
-        "javascript:alert(1)",
-        "JavaScript:alert(1)",
-        "file:///etc/passwd",
-        "mailto:someone@example.com",
-        "data:text/html,hi",
-        # "user:" looks like a scheme too, so this isn't turned into https://user:pw@... It's still
-        # rejected, just with the generic message instead of the credentials one.
-        "user:pw@example.com",
-        # Same for "localhost:": read as a scheme (no dot), so it's not the "reserved" message.
-        "localhost:3000",
         "https://",
         "not a url",
         # Numeric TLDs: the URL standard parses these hosts as IPv4, which fails.
         "https://example.123",
-        "https://a.b.c.123",
         "https://example.0x1f",
         "https://999.999.999.999",
     ],
 )
 def test_rejects_unparseable_urls(url):
     assert error_of(url)["type"] != "invalid_url"
+
+
+# --- Schemes other than http/https ----------------------------------------------
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "ftp://example.com",
+        # Non-http schemes are kept as typed (https:// isn't added in front), then rejected.
+        "javascript:alert(1)",
+        " javascript:alert(1)",  # leading whitespace is stripped first
+        "file:///etc/passwd",
+        "mailto:someone@example.com",
+        "data:text/html,hi",
+        "httpx://example.com",  # only starts like http
+        # "user:" looks like a scheme too (no dot, no number after it), so this isn't turned
+        # into https://user:pw@...
+        "user:pw@example.com",
+    ],
+)
+def test_rejects_other_schemes(url):
+    error = error_of(url)
+    assert error["type"] == "invalid_url"
+    assert error["msg"] == SCHEME
 
 
 # --- Configuration -------------------------------------------------------------

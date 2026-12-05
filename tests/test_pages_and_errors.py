@@ -23,14 +23,17 @@ def test_home_page_shows_the_form(bare_client, path):
 
 # --- Unknown short code --------------------------------------------------------
 
-def test_unknown_code_returns_404(bare_client):
-    res = bare_client.get("/nope123", follow_redirects=False)
+@pytest.mark.parametrize("headers", [{}, {"Accept": "application/json"}])
+def test_unknown_code_returns_404_json(bare_client, headers):
+    # JSON unless the client asks for HTML.
+    res = bare_client.get("/nope123", headers=headers, follow_redirects=False)
 
     assert res.status_code == 404
     assert res.json() == {"detail": "Short link not found."}
 
 
 # --- Errors as HTML pages, for browsers ----------------------------------------
+# One test per error handler. 403 and 404 share the HTTPException handler, so 404 covers both.
 
 def assert_error_page(res, status_code, message):
     assert res.status_code == status_code
@@ -44,11 +47,6 @@ def test_404_page_for_browsers(bare_client):
     assert_error_page(res, 404, "Short link not found.")
 
 
-def test_403_page_for_browsers(bare_client):
-    res = bare_client.post("/shorten", json={"url": "https://example.com"}, headers=HTML)
-    assert_error_page(res, 403, "Links can only be created on rapid.codes.")
-
-
 def test_422_page_for_browsers(client):
     res = client.post("/shorten", json={"url": "http://localhost"}, headers=HTML)
     assert_error_page(res, 422, "Local or reserved addresses aren&#39;t allowed.")  # HTML-escaped
@@ -60,11 +58,6 @@ def test_429_page_for_browsers(client):
 
     res = client.post("/shorten", json={"url": "https://example.com"}, headers=HTML)
     assert_error_page(res, 429, "Too many links created. Please try again later.")
-
-
-def test_json_is_the_default_without_accept_html(bare_client):
-    res = bare_client.get("/nope123", headers={"Accept": "application/json"})
-    assert res.json() == {"detail": "Short link not found."}
 
 
 # --- Unexpected crashes --------------------------------------------------------

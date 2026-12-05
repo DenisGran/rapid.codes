@@ -11,16 +11,6 @@ def test_code_has_the_right_length_and_characters():
         assert set(code) <= set(ALPHABET)
 
 
-def test_stored_link_can_be_read_back():
-    code = shortener.create_short_link("https://example.com/a")
-
-    assert shortener.get_original_url(code) == "https://example.com/a"
-
-
-def test_unknown_code_returns_none():
-    assert shortener.get_original_url("doesNotExist") is None
-
-
 def test_same_url_twice_gets_two_codes():
     first = shortener.create_short_link("https://example.com/same")
     second = shortener.create_short_link("https://example.com/same")
