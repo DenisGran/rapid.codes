@@ -8,6 +8,7 @@ os.environ["PUBLIC_HOST"] = "rapid.codes"
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
+from app.core import config  # noqa: E402
 from app.core.rate_limit import limiter  # noqa: E402
 from app.main import app  # noqa: E402
 
@@ -25,6 +26,12 @@ def client():
 def bare_client():
     """A client that sends no browser headers, like plain curl."""
     return TestClient(app)
+
+
+@pytest.fixture
+def behind_proxy(monkeypatch):
+    """Act as if the app runs behind Heroku's router: X-Forwarded-For/-Proto are trusted."""
+    monkeypatch.setattr(config, "TRUST_PROXY_HEADERS", True)
 
 
 @pytest.fixture(autouse=True)

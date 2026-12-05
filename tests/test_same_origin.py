@@ -2,7 +2,6 @@
 
 import pytest
 
-from app.core import config
 from app.core.security import CROSS_ORIGIN_MESSAGE
 
 VALID = {"url": "https://example.com/page"}
@@ -40,6 +39,13 @@ def test_matching_origin_is_allowed_without_sec_fetch_site(bare_client):
     assert res.status_code == 201
 
 
+@pytest.mark.parametrize("origin", ["HTTP://TESTSERVER", "http://TestServer"])
+def test_origin_comparison_ignores_case(bare_client, origin):
+    # Scheme and host are case-insensitive in URLs.
+    res = post(bare_client, {"Origin": origin})
+    assert res.status_code == 201
+
+
 @pytest.mark.parametrize(
     "origin",
     [
@@ -57,11 +63,6 @@ def test_other_origins_are_rejected(bare_client, origin):
 
     assert res.status_code == 403
     assert res.json() == {"detail": CROSS_ORIGIN_MESSAGE}
-
-
-@pytest.fixture
-def behind_proxy(monkeypatch):
-    monkeypatch.setattr(config, "TRUST_PROXY_HEADERS", True)
 
 
 def test_behind_proxy_https_origin_matches_forwarded_proto(bare_client, behind_proxy):

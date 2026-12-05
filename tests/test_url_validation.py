@@ -208,6 +208,7 @@ def test_over_pydantic_limit_is_rejected_with_generic_error():
         ("http://printer.local", RESERVED),
         ("http://service.internal", RESERVED),
         ("http://router.lan", RESERVED),
+        ("http://nas.home", RESERVED),
         ("http://site.test", RESERVED),
         ("http://foo.invalid", RESERVED),
         ("https://foo.example", RESERVED),  # documentation-only TLD
@@ -253,6 +254,8 @@ def test_rejects_with_specific_message(url, message):
         # "user:" looks like a scheme too, so this isn't turned into https://user:pw@... It's still
         # rejected, just with the generic message instead of the credentials one.
         "user:pw@example.com",
+        # Same for "localhost:": read as a scheme (no dot), so it's not the "reserved" message.
+        "localhost:3000",
         "https://",
         "not a url",
         # Numeric TLDs: the URL standard parses these hosts as IPv4, which fails.

@@ -2,8 +2,6 @@
 
 import pytest
 
-from app.core import config
-
 GENERIC = "That doesn't look like a valid URL."
 
 
@@ -16,10 +14,8 @@ def test_shortens_valid_url(client):
     assert data["short_url"].endswith("/" + data["code"])
 
 
-def test_short_url_uses_forwarded_https_behind_proxy(client, monkeypatch):
+def test_short_url_uses_forwarded_https_behind_proxy(client, behind_proxy):
     # Heroku ends HTTPS at its router and forwards plain HTTP with X-Forwarded-Proto: https.
-    monkeypatch.setattr(config, "TRUST_PROXY_HEADERS", True)
-
     res = client.post(
         "/shorten",
         json={"url": "https://example.com/page"},
@@ -40,9 +36,7 @@ def test_short_url_uses_forwarded_https_behind_proxy(client, monkeypatch):
         ("", "http"),
     ],
 )
-def test_short_url_scheme_is_only_ever_http_or_https(client, monkeypatch, proto, scheme):
-    monkeypatch.setattr(config, "TRUST_PROXY_HEADERS", True)
-
+def test_short_url_scheme_is_only_ever_http_or_https(client, behind_proxy, proto, scheme):
     res = client.post(
         "/shorten",
         json={"url": "https://example.com/page"},
