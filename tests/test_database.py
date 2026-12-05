@@ -3,9 +3,11 @@
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
+from fastapi.testclient import TestClient
 
 from app.db.models import Base
-from app.db.session import async_database_url
+from app.db.session import async_database_url, engine, get_session
+from app.main import app
 
 
 @pytest.mark.parametrize(
@@ -33,3 +35,18 @@ def test_migrations_match_the_models(db):
         )
 
     assert db(differences) == []
+
+
+def test_app_works_with_its_own_connection_pool(db, monkeypatch):
+    # Other tests swap get_session for one without a pool (see conftest.py). This one runs the real
+    # setup: the app's pooled engine, in one event loop for the whole client, as in production.
+    monkeypatch.delitem(app.dependency_overrides, get_session)
+
+    with TestClient(app, headers={"Sec-Fetch-Site": "same-origin"}) as client:
+        code = client.post("/shorten", json={"url": "https://example.com/pool"}).json()["code"]
+        res = client.get(f"/{code}", follow_redirects=False)
+        # Close the pooled connections in the loop that opened them.
+        client.portal.call(engine.dispose)
+
+    assert res.status_code == 307
+    assert res.headers["location"] == "https://example.com/pool"

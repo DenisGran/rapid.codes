@@ -2,10 +2,16 @@
 
 import asyncio
 
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from dotenv import load_dotenv
 
-from app.db.session import create_unpooled_engine
-from app.services import shortener
+# Run on its own (not through uvicorn --env-file), so load .env for local runs.
+# Variables already set in the environment (Heroku config vars, tests) take precedence.
+load_dotenv()
+
+from sqlalchemy.ext.asyncio import async_sessionmaker  # noqa: E402
+
+from app.db.session import create_unpooled_engine  # noqa: E402
+from app.services import shortener  # noqa: E402
 
 
 async def run() -> int:

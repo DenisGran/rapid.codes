@@ -1,6 +1,10 @@
 """Short codes and link storage (app/services/shortener.py), against the test database."""
 
+import os
+import subprocess
+import sys
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 from sqlalchemy import select
@@ -102,11 +106,20 @@ def test_delete_expired_removes_only_expired_links(db, link_count):
     assert db(lambda session: shortener.get_original_url(session, "fresh")) == "https://example.com/existing"
 
 
-def test_cleanup_job_reports_what_it_deleted(db, capsys):
-    from app import cleanup
-
+def test_cleanup_job_reports_what_it_deleted(db, link_count):
+    # The exact command Heroku Scheduler runs, in its own process, against the test database.
     add_link(db, "old", expires_in=timedelta(days=-1))
+    add_link(db, "fresh")
 
-    cleanup.main()
+    result = subprocess.run(
+        [sys.executable, "-m", "app.cleanup"],
+        cwd=Path(__file__).resolve().parent.parent,
+        env=dict(os.environ),  # conftest.py pointed DATABASE_URL at the test database
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
 
-    assert capsys.readouterr().out.strip() == "Deleted 1 expired link."
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "Deleted 1 expired link."
+    assert link_count() == 1
